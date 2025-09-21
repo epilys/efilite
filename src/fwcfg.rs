@@ -3,7 +3,9 @@
 // Author: Ard Biesheuvel <ardb@google.com>
 
 use alloc::{boxed::*, collections::*, vec::*};
-use core::{cell::*, fmt, marker::*, mem::*, pin::pin, slice, str::from_utf8, sync::atomic::*};
+use core::{
+    cell::*, ffi::c_void, fmt, marker::*, mem::*, pin::pin, slice, str::from_utf8, sync::atomic::*,
+};
 use efiloader::*;
 use efiloader::{memmap::*, memorytype::*};
 use mmio::*;
@@ -609,7 +611,12 @@ impl efiloader::FileLoader for FwCfgFileLoader<'_> {
             .or(Err("Failed to load file from fwcfg"))
     }
 
-    unsafe fn load_range<'a>(&self, ptr: *mut (), offset: usize, size: usize) -> Result<(), &str> {
+    unsafe fn load_range<'a>(
+        &self,
+        ptr: *mut c_void,
+        offset: usize,
+        size: usize,
+    ) -> Result<(), &str> {
         if offset > self.size {
             return Err("Offset out of range");
         }

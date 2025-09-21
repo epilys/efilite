@@ -26,7 +26,7 @@ mod rng;
 
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
-use core::{arch::asm, arch::global_asm, panic::PanicInfo};
+use core::{arch::asm, arch::global_asm, ffi::c_void, panic::PanicInfo};
 use linked_list_allocator::LockedHeap;
 use log::{debug, error, info};
 
@@ -43,26 +43,11 @@ use efiloader::memorytype::EfiMemoryType::*;
 use efiloader::memorytype::*;
 use efiloader::*;
 
-const DTB_GUID: Guid = guid!(
-    0xb1b621d5,
-    0xf19c,
-    0x41a5,
-    [0x83, 0x0b, 0xd9, 0x15, 0x2c, 0x69, 0xaa, 0xe0]
-);
+const DTB_GUID: Guid = guid!("b1b621d5-f19c-41a5-830b-d9152c69aae0");
 
-const RSDP_GUID: Guid = guid!(
-    0x8868e871,
-    0xe4f1,
-    0x11d3,
-    [0xbc, 0x22, 0x00, 0x80, 0xc7, 0x3c, 0x88, 0x81]
-);
+const RSDP_GUID: Guid = guid!("8868e871-e4f1-11d3-bc22-0080c73c8881");
 
-const SMBIOS3_GUID: Guid = guid!(
-    0xf2fd1544,
-    0x9794,
-    0x4a2c,
-    [0x99, 0x2e, 0xe5, 0xbb, 0xcf, 0x20, 0xe3, 0x94]
-);
+const SMBIOS3_GUID: Guid = guid!("f2fd1544-9794-4a2c-992e-e5bbcf20e394");
 
 #[global_allocator]
 pub static ALLOCATOR: LockedHeap = LockedHeap::empty();
@@ -132,7 +117,10 @@ extern "C" fn efilite_main(base: *mut u8, used: isize, avail: usize) {
     let (ro_flags, rw_flags, dev_flags) = {
         let flags = Attributes::VALID | Attributes::ACCESSED | Attributes::NON_GLOBAL;
         (
-            flags | Attributes::ATTRIBUTE_INDEX_1 | Attributes::INNER_SHAREABLE | Attributes::READ_ONLY,
+            flags
+                | Attributes::ATTRIBUTE_INDEX_1
+                | Attributes::INNER_SHAREABLE
+                | Attributes::READ_ONLY,
             flags | Attributes::ATTRIBUTE_INDEX_1 | Attributes::INNER_SHAREABLE | Attributes::PXN,
             flags | Attributes::ATTRIBUTE_INDEX_0 | Attributes::PXN | Attributes::UXN,
         )
@@ -252,7 +240,10 @@ extern "C" fn efilite_main(base: *mut u8, used: isize, avail: usize) {
 
     let con = con.map(|c| c as &(dyn SimpleConsole));
     let rng = rng::Random::new(|| {
-        let s = fdt.find_node("/chosen")?.property("kaslr-seed")?.as_usize()?;
+        let s = fdt
+            .find_node("/chosen")?
+            .property("kaslr-seed")?
+            .as_usize()?;
 
         log::warn!("Falling back to pseudo-random RNG\n");
         Some(s as u64)
@@ -266,7 +257,7 @@ extern "C" fn efilite_main(base: *mut u8, used: isize, avail: usize) {
     let tbl = fwcfg.load_firmware_tables(efi);
     if let Ok(rsdp) = tbl {
         info!("Booting in ACPI mode\n");
-        efi.install_configtable(&RSDP_GUID, rsdp as *const ());
+        efi.install_configtable(&RSDP_GUID, rsdp.cast());
 
         // ACPI does not describe the RTC as a device, so we need to expose
         // it via the GetTime EFI runtime service
@@ -277,12 +268,12 @@ extern "C" fn efilite_main(base: *mut u8, used: isize, avail: usize) {
     } else {
         debug!("ACPI tables unavailable: {}\n", tbl.err().unwrap());
         info!("Booting in DT mode\n");
-        efi.install_configtable(&DTB_GUID, dtb.start as *const ());
+        efi.install_configtable(&DTB_GUID, dtb.start as *const c_void);
     }
 
     if let Ok(anchor) = fwcfg.load_smbios_tables(efi) {
         info!("Installing SMBIOS tables\n");
-        efi.install_configtable(&SMBIOS3_GUID, anchor as *const ());
+        efi.install_configtable(&SMBIOS3_GUID, anchor.cast());
     }
 
     fwcfg.get_initrd_loader().map(|i| efi.set_initrd_loader(i));

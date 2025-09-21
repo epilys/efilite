@@ -6,7 +6,7 @@ use efiloader::runtimeservices::ResetType;
 use efiloader::status::Status;
 
 use crate::current_el;
-use core::arch::asm;
+use core::{arch::asm, ffi::c_void};
 
 const PSCI_SYSTEM_OFF: u32 = 0x84000008;
 const PSCI_SYSTEM_RESET: u32 = 0x84000009;
@@ -37,7 +37,7 @@ pub extern "efiapi" fn reset_system(
     _reset_type: ResetType,
     _reset_status: Status,
     _data_size: usize,
-    _reset_data: *const (),
+    _reset_data: *const c_void,
 ) -> Status {
     match _reset_type {
         ResetType::EfiResetShutdown => poweroff(),
